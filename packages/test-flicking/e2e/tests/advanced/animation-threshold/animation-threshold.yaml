@@ -9,7 +9,8 @@ focus:
   - animationThreshold 옵션 값 확인 (0.5/300)
   - Next 버튼 클릭으로 다음 패널 이동
   - Next 클릭 시 이벤트 로그 기록
-  - "animationThreshold:300에서 짧은 드래그는 애니메이션 없이 즉시 이동"
+  - "animationThreshold:300에서 복귀 거리가 300px 미만이면 애니메이션 없이 즉시 복귀"
+  - "animationThreshold:300에서 다음 패널까지 남은 거리가 300px 미만이면 애니메이션 없이 즉시 이동"
 
 api:
   options: [duration, animationThreshold, align]

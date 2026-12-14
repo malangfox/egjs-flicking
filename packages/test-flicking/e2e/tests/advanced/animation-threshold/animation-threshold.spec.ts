@@ -1,8 +1,20 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { getFlickingState, navigateToDemo, waitForAnimationEnd, waitForFlickingReady } from "../../helpers/demo";
+import { dragLeft } from "../../helpers/gesture";
 import { loadSpec } from "../../helpers/spec-loader";
 
 const spec = loadSpec("advanced/animation-threshold");
+
+/** 카메라 위치와 지정한 패널 위치의 차이(px) */
+async function getDistanceToPanel(page: Page, instanceIndex: number, panelIndex: number) {
+  return page.evaluate(
+    ([idx, panelIdx]) => {
+      const flicking = (window as any).__flickingInstances[idx];
+      return Math.abs(flicking.camera.position - flicking.panels[panelIdx].position) as number;
+    },
+    [instanceIndex, panelIndex]
+  );
+}
 
 for (const framework of spec.frameworks) {
   test.describe(`${spec.id} [${framework}]`, () => {
@@ -48,21 +60,29 @@ for (const framework of spec.frameworks) {
       expect(text?.length).toBeGreaterThan(0);
     });
 
-    test("animationThreshold:300 - 짧은 드래그는 즉시 이동 (애니메이션 없음)", async ({ page }) => {
-      // 두 번째 인스턴스(threshold:300)에서 짧은 드래그
-      const viewport = page.locator(".flicking-viewport").nth(1);
-      const box = await viewport.boundingBox();
+    test("animationThreshold:300 - 복귀 거리가 300px 미만이면 즉시 복귀", async ({ page }) => {
+      // threshold 기본값(40px)보다 짧게 끌면 현재 패널로 복귀한다.
+      // 복귀 거리(30px)가 animationThreshold(300)보다 짧으므로 애니메이션 없이 복귀한다.
+      await dragLeft(page, { distance: 30, nth: 1, waitAnimation: false });
 
-      await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
-      await page.mouse.down();
-      // 100px 이동 → threshold(300) 미만 → 애니메이션 없이 즉시 이동
-      await page.mouse.move(box!.x + box!.width / 2 - 100, box!.y + box!.height / 2, { steps: 5 });
-      await page.mouse.up();
-
-      // 즉시 완료 (animating이 false)
+      // duration이 1000ms이므로 애니메이션이 실행됐다면 100ms 뒤에도 진행 중이다.
       await page.waitForTimeout(100);
       const state = await getFlickingState(page, 1);
       expect(state.animating).toBe(false);
+      expect(state.currentIndex).toBe(0);
+      expect(await getDistanceToPanel(page, 1, 0)).toBeLessThan(1);
+    });
+
+    test("animationThreshold:300 - 남은 거리가 300px 미만이면 다음 패널로 즉시 이동", async ({ page }) => {
+      // 다음 패널까지 200px이 남도록 끈다. 남은 거리가 animationThreshold(300)보다 짧다.
+      const panelSize = await page.evaluate(() => (window as any).__flickingInstances[1].panels[0].size as number);
+      await dragLeft(page, { distance: panelSize - 200, steps: 20, nth: 1, waitAnimation: false });
+
+      await page.waitForTimeout(100);
+      const state = await getFlickingState(page, 1);
+      expect(state.animating).toBe(false);
+      expect(state.currentIndex).toBe(1);
+      expect(await getDistanceToPanel(page, 1, 1)).toBeLessThan(1);
     });
   });
 }
